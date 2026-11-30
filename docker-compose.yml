@@ -225,7 +225,7 @@ services:
       R2_BUCKET: ${R2_BUCKET:-nebron-media}
       R2_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-minioadmin}
       R2_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-minioadmin}
-      R2_PUBLIC_BASE_URL: http://localhost:9000/${R2_BUCKET:-nebron-media}
+      R2_PUBLIC_BASE_URL: ${R2_PUBLIC_BASE_URL:-http://localhost:9000/${R2_BUCKET:-nebron-media}}
       MEILI_HOST: http://meilisearch:7700
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-masterKeyChangeMeInProd123}
       NODE_ENV: ${NODE_ENV:-development}
