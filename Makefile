@@ -1,8 +1,8 @@
 .DEFAULT_GOAL := help
-.PHONY: help up-all up-infra up-auth up-core up-chat up-voice up-spaces up-messaging \
-        down down-auth down-core down-chat down-voice down-spaces \
-        logs logs-auth logs-core logs-chat logs-voice logs-spaces \
-        ps dev-auth dev-core dev-chat dev-voice dev-spaces verify reset
+.PHONY: help up-all up-infra up-auth up-core up-chat up-voice up-spaces up-recommendation up-messaging \
+        down down-auth down-core down-chat down-voice down-spaces down-recommendation \
+        logs logs-auth logs-core logs-chat logs-voice logs-spaces logs-recommendation \
+        ps dev-auth dev-core dev-chat dev-voice dev-spaces dev-recommendation verify reset
 
 help:
 	@echo "Nebron Local Infrastructure Orchestration"
@@ -10,18 +10,21 @@ help:
 	@echo "Usage: make <target>"
 	@echo ""
 	@echo "Lifecycle Targets:"
-	@echo "  up-all        Build and start databases, cache, storage, WebRTC, and all 4 microservices in background"
+	@echo "  up-all        Build and start databases, cache, storage, WebRTC, and all 6 microservices in background"
 	@echo "  up-infra      Build and start core databases and infrastructure only (Mongo, Redis, Scylla, MinIO, LiveKit)"
 	@echo "  up-auth       Start infra dependencies and auth-service (port 4001)"
 	@echo "  up-core       Start infra dependencies, auth-service, and core-api (port 4002)"
 	@echo "  up-chat       Start infra dependencies, auth-service, and chat-service (port 4003)"
 	@echo "  up-voice      Start infra dependencies, auth-service, and voice-service (port 4004)"
+	@echo "  up-spaces     Start infra dependencies, auth-service, core, chat, voice, and spaces-service (port 4005)"
+	@echo "  up-recommendation Start infra dependencies, auth-service, and recommendation-service (port 4006)"
 	@echo "  up-messaging  Start infra dependencies, auth-service, core-api, and chat-service"
 	@echo "  down          Stop and remove all service and infrastructure containers"
 	@echo "  down-auth     Stop and remove only the auth-service container"
 	@echo "  down-core     Stop and remove only the core-api container"
 	@echo "  down-chat     Stop and remove only the chat-service container"
 	@echo "  down-voice    Stop and remove only the voice-service container"
+	@echo "  down-recommendation Stop and remove only the recommendation-service container"
 	@echo ""
 	@echo "Monitoring & Observability:"
 	@echo "  ps            List all running containers and their health status"
@@ -42,7 +45,7 @@ help:
 	@echo "  reset         Wipe all containers, named volumes, and prune docker cache for a clean state"
 
 up-all:
-	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces up -d --build
+	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces --profile recommendation up -d --build
 
 up-infra:
 	docker compose --profile infra up -d --build
@@ -62,11 +65,14 @@ up-voice:
 up-spaces:
 	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces up -d --build
 
+up-recommendation:
+	docker compose --profile infra --profile auth --profile recommendation up -d --build
+
 up-messaging:
 	docker compose --profile infra --profile auth --profile core --profile chat up -d --build
 
 down:
-	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces down
+	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces --profile recommendation down
 
 down-auth:
 	docker compose --profile '*' rm -sf auth
@@ -83,8 +89,11 @@ down-voice:
 down-spaces:
 	docker compose --profile '*' rm -sf spaces
 
+down-recommendation:
+	docker compose --profile '*' rm -sf recommendation
+
 logs:
-	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces logs -f --tail=100
+	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces --profile recommendation logs -f --tail=100
 
 logs-auth:
 	docker compose --profile '*' logs -f --tail=100 auth
@@ -101,8 +110,11 @@ logs-voice:
 logs-spaces:
 	docker compose --profile '*' logs -f --tail=100 spaces
 
+logs-recommendation:
+	docker compose --profile '*' logs -f --tail=100 recommendation
+
 ps:
-	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces ps
+	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces --profile recommendation ps
 
 dev-auth:
 	docker compose --profile infra --profile auth -f docker-compose.yml -f docker-compose.dev.yml up auth
@@ -119,8 +131,11 @@ dev-voice:
 dev-spaces:
 	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces -f docker-compose.yml -f docker-compose.dev.yml up spaces
 
+dev-recommendation:
+	docker compose --profile infra --profile auth --profile recommendation -f docker-compose.yml -f docker-compose.dev.yml up recommendation
+
 verify:
 	./scripts/verify.sh
 
 reset:
-	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces down -v && docker system prune -f
+	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces --profile recommendation down -v && docker system prune -f

@@ -234,6 +234,20 @@ else
   record_result 10 "Spaces Service Health" "UNHEALTHY"
 fi
 
+# Step 11: Check Recommendation Service health on port 4006
+echo "[verify] Step 11: Checking recommendation-service health on port 4006..."
+if "$WAIT_FOR" http://localhost:4006/health 60; then
+  REC_HEALTH=$(curl -s http://localhost:4006/health)
+  if echo "$REC_HEALTH" | grep -q "embeddingsProvider"; then
+    record_result 11 "Recommendation Service Health" "PASS"
+  else
+    record_result 11 "Recommendation Service Health" "Missing embeddingsProvider field"
+  fi
+else
+  record_result 11 "Recommendation Service Health" "UNHEALTHY"
+  exit 1
+fi
+
 echo ""
 echo "========================================="
 if [ "$FAIL_COUNT" -eq 0 ]; then

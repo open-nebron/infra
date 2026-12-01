@@ -34,3 +34,10 @@ services:
     command: ["npm", "run", "dev"]
     volumes:
       - ../spaces-service/src:/app/src
+  recommendation:
+    build:
+      context: ../recommendation-service
+      target: builder
+    command: ["npm", "run", "dev"]
+    volumes:
+      - ../recommendation-service/src:/app/src

@@ -18,6 +18,8 @@ All microservices and backing infrastructure services in the Nebron local develo
 | **core** | `4002` | `core` | HTTP | Core API service (profiles, preferences, metadata, media uploads) |
 | **chat** | `4003` | `chat` | HTTP/WS | Chat API & real-time messaging WebSocket service |
 | **voice** | `4004` | `voice` | HTTP | Voice control plane |
+| **spaces** | `4005` | `spaces` | HTTP | Spaces service (communities and channels) |
+| **recommendation** | `4006` | `recommendation` | HTTP | Recommendation service |
 
 ## Client Access Architecture
 
@@ -29,6 +31,8 @@ When developing frontend clients (`web-frontend`, `mobile-app`, or `desktop-app`
   - `http://core:4002`
   - `http://chat:4003`
   - `http://voice:4004`
+  - `http://spaces:4005`
+  - `http://recommendation:4006`
   - `mongodb://mongo:27017`
   - `redis://redis:6379`
   - `scylla:9042`
