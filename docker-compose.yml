@@ -237,6 +237,9 @@ services:
       SPACES_SERVICE_URL: http://spaces:4005
       POSTHOG_API_KEY: ${POSTHOG_API_KEY:-}
       POSTHOG_HOST: ${POSTHOG_HOST:-https://us.i.posthog.com}
+      DECISION_TRANSLATION_PROVIDER: ${DECISION_TRANSLATION_PROVIDER:-openai}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      DEEPL_API_KEY: ${DEEPL_API_KEY:-}
     depends_on:
       mongo:
         condition: service_healthy
