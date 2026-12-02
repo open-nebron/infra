@@ -186,6 +186,8 @@ services:
       NODE_ENV: ${NODE_ENV:-development}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:8081}
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
+      SERVER_HASH_SALT: ${SERVER_HASH_SALT:-dev-contact-hash-salt-change-me}
+      CORE_URL: http://core:4002
       ACCESS_TOKEN_TTL_SECONDS: ${JWT_TTL_SECONDS:-900}
       COOKIE_PATH: ${COOKIE_PATH:-/}
       POSTHOG_API_KEY: ${POSTHOG_API_KEY:-}
@@ -240,6 +242,10 @@ services:
       DECISION_TRANSLATION_PROVIDER: ${DECISION_TRANSLATION_PROVIDER:-openai}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       DEEPL_API_KEY: ${DEEPL_API_KEY:-}
+      SERVER_HASH_SALT: ${SERVER_HASH_SALT:-dev-contact-hash-salt-change-me}
+      CONTACT_INVITE_ENC_KEY: ${CONTACT_INVITE_ENC_KEY:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-http://localhost:3000}
     depends_on:
       mongo:
         condition: service_healthy
