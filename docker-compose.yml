@@ -246,6 +246,8 @@ services:
       CONTACT_INVITE_ENC_KEY: ${CONTACT_INVITE_ENC_KEY:-}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-http://localhost:3000}
+      DECISION_MAP_PROVIDER: ${DECISION_MAP_PROVIDER:-mapbox}
+      MAPBOX_ACCESS_TOKEN: ${MAPBOX_ACCESS_TOKEN:-}
     depends_on:
       mongo:
         condition: service_healthy
