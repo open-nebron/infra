@@ -6,4 +6,7 @@ mc anonymous set download local/"$R2_BUCKET"/users || true
 mc anonymous set download local/"$R2_BUCKET"/posts || true
 mc anonymous set download local/"$R2_BUCKET"/stories || true
 mc anonymous set download local/"$R2_BUCKET"/reels || true
+mc anonymous set download local/"$R2_BUCKET"/spaces || true
+mc anonymous set download local/"$R2_BUCKET"/stickers || true
+mc anonymous set download local/"$R2_BUCKET"/lives || true
 echo "minio ready"
