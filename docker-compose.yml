@@ -383,6 +383,7 @@ services:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4004/health >/dev/null 2>&1 || exit 1"]
       interval: 15s
       retries: 5
+    restart: unless-stopped
     networks: [nebron]
 
   spaces:
