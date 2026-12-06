@@ -35,13 +35,15 @@ CREATE TABLE IF NOT EXISTS conversation_members (
 
 -- 3. Messages table (clustered by message_id DESC for latest-first chat queries)
 CREATE TABLE IF NOT EXISTS messages (
-  conversation_id uuid,
-  message_id      timeuuid,
-  sender_id       uuid,
-  body            text,
-  created_at      timestamp,
-  edited_at       timestamp,
-  deleted         boolean,
+  conversation_id      uuid,
+  message_id           timeuuid,
+  sender_id            uuid,
+  body                 text,
+  created_at           timestamp,
+  edited_at            timestamp,
+  deleted              boolean,
+  encryption_status    text,
+  recipient_encryption text,
   PRIMARY KEY ((conversation_id), message_id)
 ) WITH CLUSTERING ORDER BY (message_id DESC);
 
