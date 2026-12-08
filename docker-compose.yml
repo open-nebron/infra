@@ -467,6 +467,7 @@ services:
       AUTH_JWKS_URL: http://auth:4001/.well-known/jwks.json
       JWT_ISSUER: nebron-auth
       JWT_AUDIENCE: notifications
+      AUTH_URL: http://auth:4001
       CORE_URL: http://core:4002
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
       EVENTS_STREAM: nebron.events
