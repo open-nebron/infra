@@ -285,6 +285,8 @@ if "$WAIT_FOR" http://localhost:4009/health 60; then
   BOT_TOKEN_CODE="000"
   BOT_REST_CODE="000"
   BOT_HAS_RL="0"
+  GW_INFO_CODE="000"
+  BOT_WEBHOOK_CODE="000"
   if [ "$BOT_CREATE_CODE" = "201" ] && [ -n "$BOT_ID" ]; then
     BOT_AUTHZ_CODE=$(curl -s -o /tmp/bot_authz.json -w "%{http_code}" -X GET "http://localhost:4009/oauth2/authorize?client_id=$BOT_ID&scope=bot+applications.commands&permissions=256&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fbots%2Fcallback")
     BOT_CODE=$(node -e "try{const d=JSON.parse(require('fs').readFileSync('/tmp/bot_authz.json','utf8'));console.log(d.code||'')}catch{}" 2>/dev/null || echo "")
@@ -299,13 +301,18 @@ if "$WAIT_FOR" http://localhost:4009/health 60; then
         if grep -qi "^x-ratelimit-limit:" /tmp/bot_rest.headers; then
           BOT_HAS_RL="1"
         fi
+        GW_INFO_CODE=$(curl -s -o /tmp/bot_gw_info.json -w "%{http_code}" -X GET http://localhost:4009/gateway/info)
+        BOT_WEBHOOK_CODE=$(curl -s -o /tmp/bot_webhook.json -w "%{http_code}" -X PUT http://localhost:4009/gateway/webhook \
+          -H "Authorization: Bot $EXCHANGED_TOKEN" \
+          -H "Content-Type: application/json" \
+          -d '{"url":"https://example.com/nebron-webhook"}')
       fi
     fi
   fi
-  if [ "$BOT_CREATE_CODE" = "201" ] && [ "$BOT_AUTHZ_CODE" = "200" ] && [ "$BOT_TOKEN_CODE" = "200" ] && [ "$BOT_HAS_RL" = "1" ]; then
-    record_result 13 "Bot Gateway Health, OAuth2 & Rate Limits" "PASS"
+  if [ "$BOT_CREATE_CODE" = "201" ] && [ "$BOT_AUTHZ_CODE" = "200" ] && [ "$BOT_TOKEN_CODE" = "200" ] && [ "$BOT_HAS_RL" = "1" ] && [ "$GW_INFO_CODE" = "200" ] && [ "$BOT_WEBHOOK_CODE" = "200" ]; then
+    record_result 13 "Bot Gateway Health, OAuth2, Webhook & Rate Limits" "PASS"
   else
-    record_result 13 "Bot Gateway Health, OAuth2 & Rate Limits" "create=$BOT_CREATE_CODE authz=$BOT_AUTHZ_CODE token=$BOT_TOKEN_CODE rest=$BOT_REST_CODE rl=$BOT_HAS_RL"
+    record_result 13 "Bot Gateway Health, OAuth2, Webhook & Rate Limits" "create=$BOT_CREATE_CODE authz=$BOT_AUTHZ_CODE token=$BOT_TOKEN_CODE rest=$BOT_REST_CODE rl=$BOT_HAS_RL gw=$GW_INFO_CODE wh=$BOT_WEBHOOK_CODE"
   fi
 else
   record_result 13 "Bot Gateway Health, OAuth2 & Rate Limits" "UNHEALTHY"
