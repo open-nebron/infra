@@ -319,6 +319,15 @@ else
   exit 1
 fi
 
+# Step 14: Check Bot Dashboard UI on port 3001
+echo "[verify] Step 14: Checking bot-dashboard UI on port 3001..."
+DASH_HTTP_CODE=$(curl -s -o /tmp/bot_dash.html -w "%{http_code}" http://localhost:3001/ 2>/dev/null || echo "000")
+if [ "$DASH_HTTP_CODE" = "200" ] && grep -qi "Nebron Developer Portal" /tmp/bot_dash.html; then
+  record_result 14 "Bot Dashboard Portal (port 3001)" "PASS"
+else
+  record_result 14 "Bot Dashboard Portal (port 3001)" "HTTP $DASH_HTTP_CODE"
+fi
+
 echo ""
 echo "========================================="
 if [ "$FAIL_COUNT" -eq 0 ]; then
