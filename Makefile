@@ -1,8 +1,8 @@
 .DEFAULT_GOAL := help
-.PHONY: help up-all up-infra up-auth up-core up-chat up-voice up-spaces up-recommendation up-messaging \
-        down down-auth down-core down-chat down-voice down-spaces down-recommendation \
-        logs logs-auth logs-core logs-chat logs-voice logs-spaces logs-recommendation \
-        ps dev-auth dev-core dev-chat dev-voice dev-spaces dev-recommendation verify reset
+.PHONY: help up-all up-infra up-auth up-core up-chat up-voice up-spaces up-recommendation up-notifications up-messaging \
+        down down-auth down-core down-chat down-voice down-spaces down-recommendation down-notifications \
+        logs logs-auth logs-core logs-chat logs-voice logs-spaces logs-recommendation logs-notifications \
+        ps dev-auth dev-core dev-chat dev-voice dev-spaces dev-recommendation dev-notifications verify reset
 
 help:
 	@echo "Nebron Local Infrastructure Orchestration"
@@ -18,6 +18,7 @@ help:
 	@echo "  up-voice      Start infra dependencies, auth-service, and voice-service (port 4004)"
 	@echo "  up-spaces     Start infra dependencies, auth-service, core, chat, voice, and spaces-service (port 4005)"
 	@echo "  up-recommendation Start infra dependencies, auth-service, and recommendation-service (port 4006)"
+	@echo "  up-notifications  Start infra dependencies, auth-service, and notifications-service (port 4008)"
 	@echo "  up-messaging  Start infra dependencies, auth-service, core-api, and chat-service"
 	@echo "  down          Stop and remove all service and infrastructure containers"
 	@echo "  down-auth     Stop and remove only the auth-service container"
@@ -45,7 +46,7 @@ help:
 	@echo "  reset         Wipe all containers, named volumes, and prune docker cache for a clean state"
 
 up-all:
-	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces --profile recommendation up -d --build
+	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces --profile recommendation --profile notifications up -d --build
 
 up-infra:
 	docker compose --profile infra up -d --build
@@ -68,11 +69,14 @@ up-spaces:
 up-recommendation:
 	docker compose --profile infra --profile auth --profile recommendation up -d --build
 
+up-notifications:
+	docker compose --profile infra --profile auth --profile notifications up -d --build
+
 up-messaging:
 	docker compose --profile infra --profile auth --profile core --profile chat up -d --build
 
 down:
-	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces --profile recommendation down
+	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces --profile recommendation --profile notifications down
 
 down-auth:
 	docker compose --profile '*' rm -sf auth
@@ -92,8 +96,11 @@ down-spaces:
 down-recommendation:
 	docker compose --profile '*' rm -sf recommendation
 
+down-notifications:
+	docker compose --profile '*' rm -sf notifications
+
 logs:
-	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces --profile recommendation logs -f --tail=100
+	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces --profile recommendation --profile notifications logs -f --tail=100
 
 logs-auth:
 	docker compose --profile '*' logs -f --tail=100 auth
@@ -113,8 +120,11 @@ logs-spaces:
 logs-recommendation:
 	docker compose --profile '*' logs -f --tail=100 recommendation
 
+logs-notifications:
+	docker compose --profile '*' logs -f --tail=100 notifications
+
 ps:
-	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces --profile recommendation ps
+	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces --profile recommendation --profile notifications ps
 
 dev-auth:
 	docker compose --profile infra --profile auth -f docker-compose.yml -f docker-compose.dev.yml up auth
@@ -134,8 +144,11 @@ dev-spaces:
 dev-recommendation:
 	docker compose --profile infra --profile auth --profile recommendation -f docker-compose.yml -f docker-compose.dev.yml up recommendation
 
+dev-notifications:
+	docker compose --profile infra --profile auth --profile notifications -f docker-compose.yml -f docker-compose.dev.yml up notifications
+
 verify:
 	./scripts/verify.sh
 
 reset:
-	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces --profile recommendation down -v && docker system prune -f
+	docker compose --profile infra --profile auth --profile core --profile chat --profile voice --profile spaces --profile recommendation --profile notifications down -v && docker system prune -f

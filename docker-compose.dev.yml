@@ -41,3 +41,10 @@ services:
     command: ["npm", "run", "dev"]
     volumes:
       - ../recommendation-service/src:/app/src
+  notifications:
+    build:
+      context: ../notifications-service
+      target: builder
+    command: ["npm", "run", "dev"]
+    volumes:
+      - ../notifications-service/src:/app/src

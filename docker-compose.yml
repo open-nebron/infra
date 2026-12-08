@@ -455,6 +455,41 @@ services:
     restart: unless-stopped
     networks: [nebron]
 
+  notifications:
+    profiles: [notifications]
+    container_name: notifications
+    build: { context: ../notifications-service, dockerfile: Dockerfile }
+    ports: ["4008:4008"]
+    environment:
+      PORT: 4008
+      MONGO_URL: mongodb://mongo:27017/nebron_notifications
+      REDIS_URL: redis://redis:6379
+      AUTH_JWKS_URL: http://auth:4001/.well-known/jwks.json
+      JWT_ISSUER: nebron-auth
+      JWT_AUDIENCE: notifications
+      CORE_URL: http://core:4002
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
+      EVENTS_STREAM: nebron.events
+      CONSUMER_GROUP: notifications-service
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:8081}
+      WEB_PUBLIC_URL: ${WEB_PUBLIC_URL:-http://localhost:3000}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:notifications@nebron.app}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-Nebron <notifications@nebron.app>}
+      NODE_ENV: ${NODE_ENV:-development}
+    depends_on:
+      mongo: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      auth:  { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4008/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      retries: 5
+    restart: unless-stopped
+    networks: [nebron]
+
 volumes:
   mongo_data:
   scylla_data:

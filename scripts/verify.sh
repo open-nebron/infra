@@ -248,6 +248,25 @@ else
   exit 1
 fi
 
+# Step 12: Check Notifications Service health & API on port 4008
+echo "[verify] Step 12: Checking notifications-service health & API on port 4008..."
+if "$WAIT_FOR" http://localhost:4008/health 60; then
+  NOTIF_COUNT_CODE=$(curl -s -o /tmp/notif_count.json -w "%{http_code}" -X GET http://localhost:4008/notifications/unread-count \
+    -H "Authorization: Bearer $ACCESS_TOKEN")
+  NOTIF_PREFS_CODE=$(curl -s -o /tmp/notif_prefs.json -w "%{http_code}" -X PATCH http://localhost:4008/preferences \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{"pushEnabled":true}')
+  if [ "$NOTIF_COUNT_CODE" = "200" ] && [ "$NOTIF_PREFS_CODE" = "200" ]; then
+    record_result 12 "Notifications Service Health & API" "PASS"
+  else
+    record_result 12 "Notifications Service Health & API" "HTTP count=$NOTIF_COUNT_CODE prefs=$NOTIF_PREFS_CODE"
+  fi
+else
+  record_result 12 "Notifications Service Health & API" "UNHEALTHY"
+  exit 1
+fi
+
 echo ""
 echo "========================================="
 if [ "$FAIL_COUNT" -eq 0 ]; then
