@@ -258,10 +258,14 @@ if "$WAIT_FOR" http://localhost:4008/health 60; then
     -H "Content-Type: application/json" \
     -d '{"pushEnabled":true}')
   VAPID_HTTP_CODE=$(curl -s -o /tmp/notif_vapid.json -w "%{http_code}" -X GET http://localhost:4008/push/vapid-public-key)
-  if [ "$NOTIF_COUNT_CODE" = "200" ] && [ "$NOTIF_PREFS_CODE" = "200" ] && [ "$VAPID_HTTP_CODE" = "200" ] && grep -q "publicKey" /tmp/notif_vapid.json; then
+  MOBILE_SUB_CODE=$(curl -s -o /tmp/notif_mobile_sub.json -w "%{http_code}" -X POST http://localhost:4008/notifications/mobile/subscribe \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{"token":"ExponentPushToken[smoke-test-token]","platform":"android"}')
+  if [ "$NOTIF_COUNT_CODE" = "200" ] && [ "$NOTIF_PREFS_CODE" = "200" ] && [ "$VAPID_HTTP_CODE" = "200" ] && [ "$MOBILE_SUB_CODE" = "201" ] && grep -q "publicKey" /tmp/notif_vapid.json; then
     record_result 12 "Notifications Service Health & API" "PASS"
   else
-    record_result 12 "Notifications Service Health & API" "HTTP count=$NOTIF_COUNT_CODE prefs=$NOTIF_PREFS_CODE vapid=$VAPID_HTTP_CODE"
+    record_result 12 "Notifications Service Health & API" "HTTP count=$NOTIF_COUNT_CODE prefs=$NOTIF_PREFS_CODE vapid=$VAPID_HTTP_CODE mobile=$MOBILE_SUB_CODE"
   fi
 else
   record_result 12 "Notifications Service Health & API" "UNHEALTHY"
