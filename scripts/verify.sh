@@ -272,6 +272,46 @@ else
   exit 1
 fi
 
+# Step 13: Check Bot Gateway health, OAuth2 authorize/token, and RateLimit headers on port 4009
+echo "[verify] Step 13: Checking bot-gateway health & OAuth2 flow on port 4009..."
+if "$WAIT_FOR" http://localhost:4009/health 60; then
+  BOT_CREATE_CODE=$(curl -s -o /tmp/bot_create.json -w "%{http_code}" -X POST http://localhost:4009/bots \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "Content-Type: application/json" \
+    -d '{"name":"VerifySmokeBot","description":"Smoke check bot","flags":3}')
+  BOT_ID=$(node -e "try{const d=JSON.parse(require('fs').readFileSync('/tmp/bot_create.json','utf8'));console.log(d.bot?.id||'')}catch{}" 2>/dev/null || echo "")
+  BOT_SECRET=$(node -e "try{const d=JSON.parse(require('fs').readFileSync('/tmp/bot_create.json','utf8'));console.log(d.clientSecret||'')}catch{}" 2>/dev/null || echo "")
+  BOT_AUTHZ_CODE="000"
+  BOT_TOKEN_CODE="000"
+  BOT_REST_CODE="000"
+  BOT_HAS_RL="0"
+  if [ "$BOT_CREATE_CODE" = "201" ] && [ -n "$BOT_ID" ]; then
+    BOT_AUTHZ_CODE=$(curl -s -o /tmp/bot_authz.json -w "%{http_code}" -X GET "http://localhost:4009/oauth2/authorize?client_id=$BOT_ID&scope=bot+applications.commands&permissions=256&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fbots%2Fcallback")
+    BOT_CODE=$(node -e "try{const d=JSON.parse(require('fs').readFileSync('/tmp/bot_authz.json','utf8'));console.log(d.code||'')}catch{}" 2>/dev/null || echo "")
+    if [ "$BOT_AUTHZ_CODE" = "200" ] && [ -n "$BOT_CODE" ]; then
+      BOT_TOKEN_CODE=$(curl -s -o /tmp/bot_token.json -w "%{http_code}" -X POST http://localhost:4009/oauth2/token \
+        -H "Content-Type: application/json" \
+        -d "{\"grant_type\":\"authorization_code\",\"client_id\":\"$BOT_ID\",\"client_secret\":\"$BOT_SECRET\",\"code\":\"$BOT_CODE\",\"redirect_uri\":\"http://localhost:3000/bots/callback\"}")
+      EXCHANGED_TOKEN=$(node -e "try{const d=JSON.parse(require('fs').readFileSync('/tmp/bot_token.json','utf8'));console.log(d.bot_token||'')}catch{}" 2>/dev/null || echo "")
+      if [ "$BOT_TOKEN_CODE" = "200" ] && [ -n "$EXCHANGED_TOKEN" ]; then
+        BOT_REST_CODE=$(curl -s -D /tmp/bot_rest.headers -o /tmp/bot_rest.json -w "%{http_code}" -X POST http://localhost:4009/channels/00000000-0000-4000-8000-000000000000/typing \
+          -H "Authorization: Bot $EXCHANGED_TOKEN")
+        if grep -qi "^x-ratelimit-limit:" /tmp/bot_rest.headers; then
+          BOT_HAS_RL="1"
+        fi
+      fi
+    fi
+  fi
+  if [ "$BOT_CREATE_CODE" = "201" ] && [ "$BOT_AUTHZ_CODE" = "200" ] && [ "$BOT_TOKEN_CODE" = "200" ] && [ "$BOT_HAS_RL" = "1" ]; then
+    record_result 13 "Bot Gateway Health, OAuth2 & Rate Limits" "PASS"
+  else
+    record_result 13 "Bot Gateway Health, OAuth2 & Rate Limits" "create=$BOT_CREATE_CODE authz=$BOT_AUTHZ_CODE token=$BOT_TOKEN_CODE rest=$BOT_REST_CODE rl=$BOT_HAS_RL"
+  fi
+else
+  record_result 13 "Bot Gateway Health, OAuth2 & Rate Limits" "UNHEALTHY"
+  exit 1
+fi
+
 echo ""
 echo "========================================="
 if [ "$FAIL_COUNT" -eq 0 ]; then

@@ -48,3 +48,10 @@ services:
     command: ["npm", "run", "dev"]
     volumes:
       - ../notifications-service/src:/app/src
+  bot-gateway:
+    build:
+      context: ../bot-gateway
+      target: builder
+    command: ["npm", "run", "dev"]
+    volumes:
+      - ../bot-gateway/src:/app/src
