@@ -506,6 +506,8 @@ services:
       CHAT_URL: http://chat:4003
       SPACES_URL: http://spaces:4005
       CORE_URL: http://core:4002
+      AUTH_URL: http://auth:4001
+      NOTIFICATIONS_URL: http://notifications:4008
       BOT_DASHBOARD_URL: http://localhost:3001
       WEB_PUBLIC_URL: http://localhost:3000
       INTERNAL_TOKEN: ${INTERNAL_TOKEN:-dev-internal-token-change-me}
