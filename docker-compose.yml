@@ -324,6 +324,7 @@ services:
       SCYLLA_HOSTS: scylla:9042
       SCYLLA_KEYSPACE: nebron
       REDIS_URL: redis://redis:6379
+      MONGO_URL: mongodb://mongo:27017/nebron_core
       AUTH_JWKS_URL: http://auth:4001/.well-known/jwks.json
       EVENTS_STREAM: nebron.events
       NODE_ENV: ${NODE_ENV:-development}
