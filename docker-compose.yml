@@ -328,6 +328,14 @@ services:
       SPACES_URL: http://spaces:4005
       MEILI_HOST: http://meilisearch:7700
       MEILI_MASTER_KEY: ${MEILI_MASTER_KEY:-masterKeyChangeMeInProd123}
+      R2_ENDPOINT: ${R2_ENDPOINT:-http://minio:9000}
+      R2_CLIENT_ENDPOINT: ${R2_CLIENT_ENDPOINT:-http://localhost:9000}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-minioadmin}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-minioadmin}
+      R2_BUCKET: ${R2_BUCKET:-nebron-media}
+      R2_PUBLIC_BASE_URL: ${R2_PUBLIC_BASE_URL:-http://localhost:9000/nebron-media}
+      ZENUXS_ACCOUNT_URL: ${ZENUXS_ACCOUNT_URL:-}
+      ZENUXS_HMAC_SECRET: ${ZENUXS_HMAC_SECRET:-dev-zenuxs-hmac-secret-change-me}
       POSTHOG_API_KEY: ${POSTHOG_API_KEY:-}
       POSTHOG_HOST: ${POSTHOG_HOST:-https://us.i.posthog.com}
     depends_on:

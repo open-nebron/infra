@@ -44,6 +44,10 @@ CREATE TABLE IF NOT EXISTS messages (
   deleted              boolean,
   encryption_status    text,
   recipient_encryption text,
+  file_key             text,
+  file_size            bigint,
+  mime_type            text,
+  is_encrypted         boolean,
   PRIMARY KEY ((conversation_id), message_id)
 ) WITH CLUSTERING ORDER BY (message_id DESC);
 
