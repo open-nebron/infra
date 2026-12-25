@@ -1,0 +1,471 @@
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: nebron-redis
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - nebron_redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    networks: [nebron]
+
+  scylla:
+    image: cassandra:4.1
+    container_name: nebron-scylla
+    environment:
+      MAX_HEAP_SIZE: 512M
+      HEAP_NEWSIZE: 128M
+      CASSANDRA_CLUSTER_NAME: nebron
+      CASSANDRA_DC: datacenter1
+      CASSANDRA_ENDPOINT_SNITCH: GossipingPropertyFileSnitch
+    mem_limit: 950m
+    volumes:
+      - nebron_scylla_data:/var/lib/cassandra
+    healthcheck:
+      test: ["CMD-SHELL", "nodetool status 2>/dev/null | grep -q '^UN'"]
+      interval: 15s
+      timeout: 10s
+      retries: 25
+      start_period: 60s
+    restart: unless-stopped
+    networks: [nebron]
+
+  scylla-init:
+    image: cassandra:4.1
+    container_name: nebron-scylla-init
+    depends_on:
+      scylla: { condition: service_healthy }
+    volumes:
+      - ./scripts/init-scylla.cql:/init.cql:ro
+    entrypoint: ["/bin/sh", "-c"]
+    command: ["until cqlsh scylla -f /init.cql; do echo 'Waiting for CQL port 9042...'; sleep 3; done"]
+    restart: "no"
+    networks: [nebron]
+
+  minio:
+    image: cgr.dev/chainguard/minio:latest
+    container_name: nebron-minio
+    user: "0:0"
+    command: server /data --console-address ":9001"
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - nebron_minio_data:/data
+    restart: unless-stopped
+    networks: [nebron]
+
+  minio-init:
+    image: cgr.dev/chainguard/minio-client:latest
+    container_name: nebron-minio-init
+    profiles: [manual-init]
+    depends_on:
+      minio: { condition: service_started }
+    restart: "no"
+    networks: [nebron]
+
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: nebron-livekit
+    command: --bind 0.0.0.0 --redis-host redis:6379
+    ports:
+      - "127.0.0.1:7880:7880"
+      - "7881:7881/tcp"
+      - "7882:7882/udp"
+      - "50000-50050:50000-50050/udp"
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+      LIVEKIT_WEBHOOK_URLS: "http://voice:4004/webhooks/livekit"
+      NODE_IP: "161.118.169.11"
+    depends_on:
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:7880/ >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks: [nebron]
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.12
+    container_name: nebron-meilisearch
+    mem_limit: 512m
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - nebron_meili_data:/meili_data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:7700/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+    networks: [nebron]
+
+  auth:
+    build: ../auth-service
+    container_name: nebron-auth
+    ports: ["127.0.0.1:4001:4001"]
+    environment:
+      PORT: 4001
+      MONGO_URL: ${MONGO_AUTH_URL}
+      REDIS_URL: redis://redis:6379
+      NODE_ENV: production
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      SERVER_HASH_SALT: ${SERVER_HASH_SALT}
+      CORE_URL: http://core:4002
+      ACCESS_TOKEN_TTL_SECONDS: ${JWT_TTL_SECONDS:-900}
+      COOKIE_PATH: /
+      POSTHOG_API_KEY: ${POSTHOG_API_KEY:-}
+      POSTHOG_HOST: ${POSTHOG_HOST:-https://us.i.posthog.com}
+      ZENUXS_ACCOUNT_URL: https://api.auth.zenuxs.in
+      ZENUXS_OAUTH_CLIENT_ID: 396d86896c98507e
+      ZENUXS_OAUTH_REDIRECT_URI: https://app.nebron.live/oauth/callback
+      ZENUXS_HMAC_SECRET: ${ZENUXS_HMAC_SECRET:-}
+    volumes:
+      - nebron_auth_secrets:/app/secrets
+    depends_on:
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4001/health >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks: [nebron]
+
+  core:
+    build: ../core-backend
+    container_name: nebron-core
+    ports: ["127.0.0.1:4002:4002"]
+    environment:
+      PORT: 4002
+      MONGO_URL: ${MONGO_CORE_URL}
+      REDIS_URL: redis://redis:6379
+      AUTH_JWKS_URL: http://auth:4001/.well-known/jwks.json
+      R2_ACCOUNT_ID: "local"
+      R2_ENDPOINT: http://minio:9000
+      R2_CLIENT_ENDPOINT: https://s3.nebron.live
+      R2_BUCKET: ${R2_BUCKET:-nebron-media}
+      R2_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      R2_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      R2_PUBLIC_BASE_URL: https://s3.nebron.live/${R2_BUCKET:-nebron-media}
+      MEILI_HOST: http://meilisearch:7700
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      NODE_ENV: production
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      AUTH_SERVICE_URL: http://auth:4001
+      CHAT_SERVICE_URL: http://chat:4003
+      VOICE_SERVICE_URL: http://voice:4004
+      SPACES_SERVICE_URL: http://spaces:4005
+      POSTHOG_API_KEY: ${POSTHOG_API_KEY:-}
+      POSTHOG_HOST: ${POSTHOG_HOST:-https://us.i.posthog.com}
+      ZENUXS_ACCOUNT_URL: https://api.auth.zenuxs.in
+      ZENUXS_OAUTH_CLIENT_ID: 396d86896c98507e
+      ZENUXS_OAUTH_REDIRECT_URI: https://app.nebron.live/oauth/callback
+      ZENUXS_HMAC_SECRET: ${ZENUXS_HMAC_SECRET:-}
+      SERVER_HASH_SALT: ${SERVER_HASH_SALT}
+      WEB_PUBLIC_URL: https://app.nebron.live
+      LIVEKIT_HTTP_URL: http://livekit:7880
+      LIVEKIT_PUBLIC_URL: wss://rtc.nebron.live
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+    depends_on:
+      redis: { condition: service_healthy }
+      auth: { condition: service_healthy }
+      minio: { condition: service_started }
+      meilisearch: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4002/health >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks: [nebron]
+
+  chat:
+    build: ../chat-service
+    container_name: nebron-chat
+    ports: ["127.0.0.1:4003:4003"]
+    environment:
+      PORT: 4003
+      SCYLLA_HOSTS: scylla:9042
+      SCYLLA_KEYSPACE: nebron
+      REDIS_URL: redis://redis:6379
+      MONGO_URL: ${MONGO_CORE_URL}
+      AUTH_JWKS_URL: http://auth:4001/.well-known/jwks.json
+      EVENTS_STREAM: nebron.events
+      NODE_ENV: production
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      CORE_URL: http://core:4002
+      SPACES_URL: http://spaces:4005
+      MEILI_HOST: http://meilisearch:7700
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      R2_ACCOUNT_ID: "local"
+      R2_ENDPOINT: http://minio:9000
+      R2_CLIENT_ENDPOINT: https://s3.nebron.live
+      R2_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      R2_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      R2_BUCKET: ${R2_BUCKET:-nebron-media}
+      R2_PUBLIC_BASE_URL: https://s3.nebron.live/${R2_BUCKET:-nebron-media}
+      POSTHOG_API_KEY: ${POSTHOG_API_KEY:-}
+      POSTHOG_HOST: ${POSTHOG_HOST:-https://us.i.posthog.com}
+      ZENUXS_ACCOUNT_URL: https://api.auth.zenuxs.in
+      ZENUXS_OAUTH_CLIENT_ID: 396d86896c98507e
+      ZENUXS_OAUTH_REDIRECT_URI: https://app.nebron.live/oauth/callback
+      ZENUXS_HMAC_SECRET: ${ZENUXS_HMAC_SECRET:-}
+    depends_on:
+      scylla: { condition: service_healthy }
+      scylla-init: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      auth: { condition: service_healthy }
+      meilisearch: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4003/health >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks: [nebron]
+
+  voice:
+    build: ../voice-service
+    container_name: nebron-voice
+    ports: ["127.0.0.1:4004:4004"]
+    environment:
+      PORT: 4004
+      SCYLLA_HOSTS: scylla:9042
+      SCYLLA_KEYSPACE: nebron
+      REDIS_URL: redis://redis:6379
+      AUTH_JWKS_URL: http://auth:4001/.well-known/jwks.json
+      JWT_ISSUER: nebron-auth
+      JWT_AUDIENCE: voice
+      LIVEKIT_URL: ws://livekit:7880
+      LIVEKIT_PUBLIC_URL: wss://rtc.nebron.live
+      LIVEKIT_HTTP_URL: http://livekit:7880
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+      CORE_URL: http://core:4002
+      SPACES_URL: http://spaces:4005
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      NODE_ENV: production
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      POSTHOG_API_KEY: ${POSTHOG_API_KEY:-}
+      POSTHOG_HOST: ${POSTHOG_HOST:-https://us.i.posthog.com}
+      ZENUXS_ACCOUNT_URL: https://api.auth.zenuxs.in
+      ZENUXS_OAUTH_CLIENT_ID: 396d86896c98507e
+      ZENUXS_OAUTH_REDIRECT_URI: https://app.nebron.live/oauth/callback
+      ZENUXS_HMAC_SECRET: ${ZENUXS_HMAC_SECRET:-}
+    depends_on:
+      scylla: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      auth: { condition: service_healthy }
+      livekit: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4004/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      retries: 5
+    restart: unless-stopped
+    networks: [nebron]
+
+  spaces:
+    build: ../spaces-service
+    container_name: nebron-spaces
+    ports: ["127.0.0.1:4005:4005"]
+    environment:
+      PORT: 4005
+      MONGO_URL: ${MONGO_SPACES_URL}
+      REDIS_URL: redis://redis:6379
+      AUTH_JWKS_URL: http://auth:4001/.well-known/jwks.json
+      JWT_ISSUER: nebron-auth
+      JWT_AUDIENCE: spaces
+      CORE_URL: http://core:4002
+      CHAT_URL: http://chat:4003
+      VOICE_URL: http://voice:4004
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      EVENTS_STREAM: nebron.events
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      NODE_ENV: production
+      R2_ACCOUNT_ID: "local"
+      R2_ENDPOINT: http://minio:9000
+      R2_CLIENT_ENDPOINT: https://s3.nebron.live
+      R2_ACCESS_KEY_ID: ${MINIO_ROOT_USER}
+      R2_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD}
+      R2_BUCKET: ${R2_BUCKET:-nebron-media}
+      R2_PUBLIC_BASE_URL: https://s3.nebron.live/${R2_BUCKET:-nebron-media}
+    depends_on:
+      redis: { condition: service_healthy }
+      auth: { condition: service_healthy }
+      chat: { condition: service_healthy }
+      voice: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4005/health >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks: [nebron]
+
+  recommendation:
+    build: ../recommendation-service
+    container_name: nebron-recommendation
+    ports: ["127.0.0.1:4006:4006"]
+    environment:
+      PORT: 4006
+      MONGO_URL: ${MONGO_RECS_URL}
+      REDIS_URL: redis://redis:6379
+      AUTH_JWKS_URL: http://auth:4001/.well-known/jwks.json
+      JWT_ISSUER: nebron-auth
+      JWT_AUDIENCE: recommendation
+      CORE_URL: http://core:4002
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      EVENTS_STREAM: nebron.events
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      NODE_ENV: production
+    depends_on:
+      redis: { condition: service_healthy }
+      auth: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4006/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      retries: 5
+    restart: unless-stopped
+    networks: [nebron]
+
+  notifications:
+    build: ../notifications-service
+    container_name: nebron-notifications
+    ports: ["127.0.0.1:4008:4008"]
+    environment:
+      PORT: 4008
+      MONGO_URL: ${MONGO_NOTIFICATIONS_URL}
+      REDIS_URL: redis://redis:6379
+      AUTH_JWKS_URL: http://auth:4001/.well-known/jwks.json
+      JWT_ISSUER: nebron-auth
+      JWT_AUDIENCE: notifications
+      AUTH_URL: http://auth:4001
+      CORE_URL: http://core:4002
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      EVENTS_STREAM: nebron.events
+      CONSUMER_GROUP: notifications-service
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      WEB_PUBLIC_URL: https://app.nebron.live
+      FCM_SERVICE_ACCOUNT_JSON: /app/firebase-service-account.json
+      NODE_ENV: production
+    volumes:
+      - ../notifications-service/firebase-service-account.json:/app/firebase-service-account.json:ro
+    depends_on:
+      redis: { condition: service_healthy }
+      auth: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4008/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      retries: 5
+    restart: unless-stopped
+    networks: [nebron]
+
+  bot-gateway:
+    build: ../bot-gateway
+    container_name: nebron-bot-gateway
+    ports: ["127.0.0.1:4009:4009"]
+    environment:
+      PORT: 4009
+      MONGO_URL: ${MONGO_BOTS_URL}
+      REDIS_URL: redis://redis:6379
+      AUTH_JWKS_URL: http://auth:4001/.well-known/jwks.json
+      JWT_ISSUER: nebron-auth
+      JWT_AUDIENCE: bots
+      CHAT_URL: http://chat:4003
+      SPACES_URL: http://spaces:4005
+      CORE_URL: http://core:4002
+      AUTH_URL: http://auth:4001
+      NOTIFICATIONS_URL: http://notifications:4008
+      BOT_DASHBOARD_URL: https://bots.nebron.live
+      WEB_PUBLIC_URL: https://app.nebron.live
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      BOT_REST_RATE_LIMIT: 50
+      BOT_WS_EVENTS_PER_MINUTE: 120
+      LIVEKIT_PUBLIC_URL: wss://rtc.nebron.live
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+      NODE_ENV: production
+    depends_on:
+      redis: { condition: service_healthy }
+      auth: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4009/health >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      retries: 5
+    restart: unless-stopped
+    networks: [nebron]
+
+  bot-dashboard:
+    build: ../bot-dashboard
+    container_name: nebron-bot-dashboard
+    ports: ["127.0.0.1:3102:3001"]
+    environment:
+      PORT: 3001
+      AUTH_URL: http://auth:4001
+      CORE_URL: http://core:4002
+      SPACES_URL: http://spaces:4005
+      BOT_GATEWAY_URL: http://bot-gateway:4009
+      NEXT_PUBLIC_WEB_URL: https://app.nebron.live
+    depends_on:
+      bot-gateway: { condition: service_started }
+      auth: { condition: service_healthy }
+    restart: unless-stopped
+    networks: [nebron]
+
+  web-frontend:
+    build:
+      context: ../web-frontend
+      args:
+        NEXT_PUBLIC_AUTH_URL: https://auth.nebron.live
+        NEXT_PUBLIC_CORE_URL: https://api.nebron.live
+        NEXT_PUBLIC_CHAT_URL: https://chatapi.nebron.live
+        NEXT_PUBLIC_CHAT_WS: wss://chatapi.nebron.live
+        NEXT_PUBLIC_VOICE_URL: https://voice.nebron.live
+        NEXT_PUBLIC_SPACES_URL: https://spaces.nebron.live
+        NEXT_PUBLIC_RECOMMENDATION_URL: https://rec.nebron.live
+        NEXT_PUBLIC_NOTIFICATIONS_URL: https://notify.nebron.live
+        NEXT_PUBLIC_BOT_GATEWAY_URL: https://bot.nebron.live
+        NEXT_PUBLIC_BOT_DASHBOARD_URL: https://bots.nebron.live
+        NEXT_PUBLIC_LIVEKIT_URL: wss://rtc.nebron.live
+        NEXT_PUBLIC_S3_URL: https://s3.nebron.live
+        NEXT_PUBLIC_POSTHOG_KEY: ${POSTHOG_API_KEY:-}
+        NEXT_PUBLIC_POSTHOG_HOST: ${POSTHOG_HOST:-https://us.i.posthog.com}
+    container_name: nebron-web-frontend
+    ports: ["127.0.0.1:3101:3000"]
+    restart: unless-stopped
+    networks: [nebron]
+
+  nebron-landing:
+    build: ../nebron-landing
+    container_name: nebron-landing
+    ports: ["127.0.0.1:3100:3000"]
+    restart: unless-stopped
+    networks: [nebron]
+
+volumes:
+  nebron_scylla_data:
+  nebron_redis_data:
+  nebron_minio_data:
+  nebron_meili_data:
+  nebron_auth_secrets:
+
+networks:
+  nebron:
+    driver: bridge
